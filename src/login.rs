@@ -14,6 +14,14 @@ struct TokenResponse {
 #[derive(Debug, Serialize, Deserialize)]
 struct TokenBody {
     id_token: String,
+    #[serde(default)]
+    access_token: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct Token {
+    pub user_id: String,
+    pub access_token: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -26,7 +34,7 @@ struct LicenseUidResponse {
     license_uid: String,
 }
 
-pub async fn get_user_id(email: &str, password: &str) -> Result<String> {
+pub async fn get_token(email: &str, password: &str) -> Result<Token> {
     let client = Client::new();
 
     let response = client
@@ -61,7 +69,10 @@ pub async fn get_user_id(email: &str, password: &str) -> Result<String> {
 
     let token_data = insecure_decode::<Claims>(&token_with_header).context("解码JWT失败")?;
 
-    Ok(token_data.claims.user_id)
+    Ok(Token {
+        user_id: token_data.claims.user_id,
+        access_token: token_response.body.access_token,
+    })
 }
 
 pub async fn get_license_uid(user_id: &str) -> Result<String> {

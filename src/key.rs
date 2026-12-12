@@ -1,4 +1,4 @@
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use reqwest::Client;
 use rsa::PrivateKey;
 use rsa::pkcs1::DecodeRsaPrivateKey;
@@ -7,6 +7,11 @@ use widevine::device::{DeviceType, SecurityLevel};
 use widevine::{Cdm, Device, KeyType, LicenseType, Pssh};
 
 use crate::utils::USER_AGENT;
+
+const LICENSE_URL: &str = "https://mlic.dmm.com/drm/widevine/license";
+
+/// SignedMessage { type: SERVICE_CERTIFICATE_REQUEST }，不带 msg
+const SERVICE_CERTIFICATE_REQUEST: [u8; 2] = [0x08, 0x04];
 
 #[derive(Debug, Clone)]
 pub struct Key {
@@ -19,6 +24,8 @@ pub async fn get_keys(
     privatekey_path: &str,
     clientid_path: &str,
     license_uid: &str,
+    access_token: &str,
+    privacy: bool,
 ) -> Result<Vec<Key>> {
     // 解析 PSSH
     let pssh_data = Pssh::from_b64(pssh).context("解析PSSH失败")?;
@@ -42,8 +49,22 @@ pub async fn get_keys(
     // 创建 CDM
     let cdm = Cdm::new(device);
 
+    let client = Client::new();
+
     // 创建会话并获取许可证请求
     let session = cdm.open();
+
+    // 隐私模式：用 license 服务器的 service certificate 加密 Client ID
+    let session = if privacy {
+        let certificate = fetch_service_certificate(&client)
+            .await
+            .context("获取service certificate失败")?;
+        session
+            .set_service_certificate(&certificate)
+            .context("设置service certificate失败")?
+    } else {
+        session
+    };
 
     let request = session
         .get_license_request(pssh_data, LicenseType::STREAMING)
@@ -52,11 +73,11 @@ pub async fn get_keys(
     let challenge = request.challenge().context("获取challenge失败")?;
 
     // 发送许可证请求
-    let client = Client::new();
     let license_response = client
-        .post("https://mlic.dmm.com/drm/widevine/license")
+        .post(LICENSE_URL)
         .header("User-Agent", USER_AGENT)
         .header("Host", "mlic.dmm.com")
+        .header("Authorization", format!("Bearer {}", access_token))
         .header("Cookie", format!("licenseUID={}", license_uid))
         .header("Content-Type", "application/octet-stream")
         .body(challenge.to_vec())
@@ -64,13 +85,20 @@ pub async fn get_keys(
         .await
         .context("获取许可证失败")?;
 
+    let license_status = license_response.status();
     let license_data = license_response
         .bytes()
         .await
         .context("读取许可证响应失败")?;
 
     // 解析许可证获取密钥
-    let keys_set = request.get_keys(&license_data).context("解析许可证失败")?;
+    let keys_set = request.get_keys(&license_data).with_context(|| {
+        format!(
+            "解析许可证失败 (HTTP {}): {}",
+            license_status,
+            String::from_utf8_lossy(&license_data)
+        )
+    })?;
 
     // 获取所有 CONTENT 类型的密钥
     let keys = keys_set
@@ -82,4 +110,32 @@ pub async fn get_keys(
         .collect();
 
     Ok(keys)
+}
+
+async fn fetch_service_certificate(client: &Client) -> Result<Vec<u8>> {
+    let response = client
+        .post(LICENSE_URL)
+        .header("User-Agent", USER_AGENT)
+        .header("Host", "mlic.dmm.com")
+        .header("Content-Type", "application/octet-stream")
+        .body(SERVICE_CERTIFICATE_REQUEST.to_vec())
+        .send()
+        .await
+        .context("发送service certificate请求失败")?;
+
+    let status = response.status();
+    let data = response
+        .bytes()
+        .await
+        .context("读取service certificate响应失败")?;
+
+    if !status.is_success() {
+        bail!(
+            "service certificate请求失败 (HTTP {}): {}",
+            status,
+            String::from_utf8_lossy(&data)
+        );
+    }
+
+    Ok(data.to_vec())
 }

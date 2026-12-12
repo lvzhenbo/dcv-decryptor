@@ -37,6 +37,10 @@ struct Args {
     /// clientid路径
     #[arg(long, alias = "ci")]
     clientid: Option<String>,
+
+    /// 开启隐私模式（用 service certificate 加密 Client ID）
+    #[arg(long, alias = "privacy-mode")]
+    privacy: bool,
 }
 
 #[tokio::main]
@@ -150,10 +154,10 @@ async fn main() -> Result<()> {
 
     // 获取 licenseUid
     let loading = create_spinner("正在获取licenseUid");
-    let user_id = login::get_user_id(&email, &password)
+    let token = login::get_token(&email, &password)
         .await
         .context("获取用户ID失败")?;
-    let license_uid = login::get_license_uid(&user_id)
+    let license_uid = login::get_license_uid(&token.user_id)
         .await
         .context("获取licenseUid失败")?;
     loading.success("licenseUid获取成功");
@@ -167,9 +171,16 @@ async fn main() -> Result<()> {
 
     // 获取密钥
     let loading = create_spinner("正在获取密钥");
-    let keys = key::get_keys(&pssh, &privatekey_str, &clientid_str, &license_uid)
-        .await
-        .context("获取密钥失败")?;
+    let keys = key::get_keys(
+        &pssh,
+        &privatekey_str,
+        &clientid_str,
+        &license_uid,
+        &token.access_token,
+        args.privacy,
+    )
+    .await
+    .context("获取密钥失败")?;
     loading.success("密钥获取成功");
     loading.end();
 

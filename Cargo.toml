@@ -28,17 +28,17 @@ rsa = "0.10.0"
 
 # HTTP 客户端
 reqwest = { version = "0.13.5", features = ["blocking", "json", "form"] }
-tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros"] }
+tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros"] }
 
 # 命令行
-clap = { version = "4.6.9", features = ["derive"] }
+clap = { version = "4.6.10", features = ["derive"] }
 inquire = "0.9.5"
 loading = "0.4.0"
 boxen = "0.4.0"
 
 # JSON 和编码
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
 base64 = "0.23.1"
 hex = "0.4.3"
 regex = "1.13.2"
@@ -50,5 +50,5 @@ jsonwebtoken = { version = "12.0.0", default-features = false, features = [
 ] }
 
 # 错误处理
-anyhow = "1.0.104"
+anyhow = "1.0.105"
 mp4decrypt = "0.6.1"

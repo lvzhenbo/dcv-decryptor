@@ -2,8 +2,8 @@ use regex::Regex;
 
 pub const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) \
     AppleWebKit/537.36 (KHTML, like Gecko) \
-    DMMPlayerv2/2.4.0 \
-    Chrome/120.0.6099.227 Electron/28.2.0 Safari/537.36";
+    DMMPlayerv2/2.6.2 \
+    Chrome/150.0.7871.250 Electron/43.8.6 Safari/537.36";
 
 pub fn validate_email(email: &str) -> bool {
     // 完整的邮箱验证正则表达式
